@@ -97,7 +97,7 @@ function adler32(buf){
 // sublen[len] = smallest dist achieving match length >= len... precisely:
 // for exact length len, smallest dist with a match of length at least len.
 // Breakpoints: maximal len for each distinct dist value, ascending len, ascending dist.
-function findMatches(data, maxChain){
+function findMatches(data, maxChain, budget){
   const n=data.length;
   const head=new Int32Array(65536).fill(-1);
   const prev=new Int32Array(n).fill(-1);
@@ -115,8 +115,9 @@ function findMatches(data, maxChain){
         const rl=Math.min(same[i], maxLen);
         bpLen.push(rl); bpDist.push(1); bestLength=rl;
       }
-      if(bestLength<maxLen){
-        let cand=head[h], tries=0;
+      let tries=0;
+      if(bestLength<maxLen && (!budget || budget.left>0)){
+        let cand=head[h];
         while(cand>=0 && i-cand<=32768 && tries<maxChain){
           // candidate only helps if its match exceeds bestLength: byte at bestLength must match
           if(data[cand+bestLength]===data[i+bestLength]){
@@ -131,6 +132,7 @@ function findMatches(data, maxChain){
           cand=prev[cand]; tries++;
         }
       }
+      if(budget) budget.left-=tries;
       prev[i]=head[h]; head[h]=i;
     }
   }
@@ -281,7 +283,7 @@ function deflateOpt(data, opts={}){
   const maxChain=opts.maxChain??128;
   const iterations=opts.iterations??3;
   const blockSize=opts.blockSize??262144;
-  const matches=findMatches(data, maxChain);
+  const matches=findMatches(data, maxChain, opts.budget);
   const bw=new BitWriter();
   const n=data.length;
   for(let start=0; start<n; start+=blockSize){
@@ -311,6 +313,7 @@ function deflateOpt(data, opts={}){
 
 
 
+let BUDGET={left:3200000000};
 let I=process.env.MAKEFUN_INPUT_DIR??'/input',O=process.env.MAKEFUN_OUTPUT_DIR??'/output';
 for(let id of fs.readdirSync(I,{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>d.name).sort()){
  let src=P.join(I,id,'image.png'),dst=P.join(O,id,'image.png');
@@ -366,7 +369,13 @@ for(let id of fs.readdirSync(I,{withFileTypes:true}).filter(d=>d.isDirectory()).
   let best=cands[0];
   {let c=best.c,s=SB(c.rs,c.bpp),z=Z.deflateSync(s,{level:4}),sz=c.oh+z.length;if(sz<best.sz)best={c,s,sz,z};}
   {let z=Z.deflateSync(best.s,{level:9}),sz=best.c.oh+z.length;if(sz<best.sz)best={c:best.c,s:best.s,sz,z};}
-  {let big=best.s.length>1000000;let z=deflateOpt(best.s,{maxChain:big?384:768,iterations:big?2:3,blockSize:262144}),sz=best.c.oh+z.length;if(sz<best.sz)best={c:best.c,s:best.s,sz,z};}
+  {let big=best.s.length>1000000;let z=deflateOpt(best.s,{maxChain:big?384:768,iterations:big?2:3,blockSize:262144,budget:BUDGET}),sz=best.c.oh+z.length;if(sz<best.sz)best={c:best.c,s:best.s,sz,z};}
+  if(best.s.length<=1000000&&cands.length>1&&cands[1].s!==best.s&&cands[1].sz<cands[0].sz*1.006){
+   let cd=cands[1],z=deflateOpt(cd.s,{maxChain:384,iterations:2,blockSize:262144,budget:BUDGET}),sz=cd.c.oh+z.length;
+   if(sz<best.sz)best={c:cd.c,s:cd.s,sz,z};
+  }
+  {let z=Z.deflateSync(best.s,{level:9,strategy:Z.constants.Z_FILTERED}),sz=best.c.oh+z.length;if(sz<best.sz)best={c:best.c,s:best.s,sz,z};}
+  try{let back=Z.inflateSync(best.z);if(!back.equals(best.s))throw 0}catch(e){best.z=Z.deflateSync(best.s,{level:9})}
   let c=best.c,a=[SIG,IH(w,h,c.t)];
   if(c.t===3)a.push(H('PLTE',c.pl));
   if(c.tr&&c.tr.length)a.push(H('tRNS',c.tr));

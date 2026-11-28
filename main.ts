@@ -313,7 +313,7 @@ function deflateOpt(data, opts={}){
 
 
 
-let BUDGET={left:3200000000};
+let BUDGET={left:2600000000};
 let I=process.env.MAKEFUN_INPUT_DIR??'/input',O=process.env.MAKEFUN_OUTPUT_DIR??'/output';
 for(let id of fs.readdirSync(I,{withFileTypes:true}).filter(d=>d.isDirectory()).map(d=>d.name).sort()){
  let src=P.join(I,id,'image.png'),dst=P.join(O,id,'image.png');
@@ -369,11 +369,7 @@ for(let id of fs.readdirSync(I,{withFileTypes:true}).filter(d=>d.isDirectory()).
   let best=cands[0];
   {let c=best.c,s=SB(c.rs,c.bpp),z=Z.deflateSync(s,{level:4}),sz=c.oh+z.length;if(sz<best.sz)best={c,s,sz,z};}
   {let z=Z.deflateSync(best.s,{level:9}),sz=best.c.oh+z.length;if(sz<best.sz)best={c:best.c,s:best.s,sz,z};}
-  {let big=best.s.length>1000000;let z=deflateOpt(best.s,{maxChain:big?384:768,iterations:big?2:3,blockSize:262144,budget:BUDGET}),sz=best.c.oh+z.length;if(sz<best.sz)best={c:best.c,s:best.s,sz,z};}
-  if(best.s.length<=1000000&&cands.length>1&&cands[1].s!==best.s&&cands[1].sz<cands[0].sz*1.006){
-   let cd=cands[1],z=deflateOpt(cd.s,{maxChain:384,iterations:2,blockSize:262144,budget:BUDGET}),sz=cd.c.oh+z.length;
-   if(sz<best.sz)best={c:cd.c,s:cd.s,sz,z};
-  }
+  {let big=best.s.length>1000000;let z=deflateOpt(best.s,{maxChain:big?256:512,iterations:big?1:2,blockSize:262144,budget:BUDGET}),sz=best.c.oh+z.length;if(sz<best.sz)best={c:best.c,s:best.s,sz,z};}
   {let z=Z.deflateSync(best.s,{level:9,strategy:Z.constants.Z_FILTERED}),sz=best.c.oh+z.length;if(sz<best.sz)best={c:best.c,s:best.s,sz,z};}
   try{let back=Z.inflateSync(best.z);if(!back.equals(best.s))throw 0}catch(e){best.z=Z.deflateSync(best.s,{level:9})}
   let c=best.c,a=[SIG,IH(w,h,c.t)];

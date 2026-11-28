@@ -192,15 +192,20 @@ function optimalParse(data, start, end, matches, litFreq, distFreq){
 function greedyParse(data, start, end, matches){
   const {bpStart,bpLen,bpDist}=matches;
   const choiceLen=new Uint16Array(end-start), choiceDist=new Uint16Array(end-start);
+  const longestAt=(i)=>{
+    const cnt=bpStart[i+1]-bpStart[i];
+    if(cnt===0) return [0,0];
+    const k=bpStart[i]+cnt-1;
+    const L=Math.min(bpLen[k], end-i);
+    return L>=3 ? [L, bpDist[k]] : [0,0];
+  };
   let i=start;
   while(i<end){
     const ii=i-start;
-    let bl=0, bd=0;
-    const cnt=bpStart[i+1]-bpStart[i];
-    if(cnt>0){
-      const k=bpStart[i]+cnt-1;
-      let L=Math.min(bpLen[k], end-i);
-      if(L>=3){ bl=L; bd=bpDist[k]; }
+    let [bl,bd]=longestAt(i);
+    if(bl>=3 && i+1<end){
+      const [nl]=longestAt(i+1);
+      if(nl>bl){ bl=0; bd=0; }
     }
     choiceLen[ii]=bl; choiceDist[ii]=bd;
     i+= bl===0?1:bl;
@@ -361,7 +366,7 @@ for(let id of fs.readdirSync(I,{withFileTypes:true}).filter(d=>d.isDirectory()).
   let best=cands[0];
   {let c=best.c,s=SB(c.rs,c.bpp),z=Z.deflateSync(s,{level:4}),sz=c.oh+z.length;if(sz<best.sz)best={c,s,sz,z};}
   {let z=Z.deflateSync(best.s,{level:9}),sz=best.c.oh+z.length;if(sz<best.sz)best={c:best.c,s:best.s,sz,z};}
-  {let big=best.s.length>1000000;let z=deflateOpt(best.s,{maxChain:big?256:512,iterations:big?1:2,blockSize:262144}),sz=best.c.oh+z.length;if(sz<best.sz)best={c:best.c,s:best.s,sz,z};}
+  {let big=best.s.length>1000000;let z=deflateOpt(best.s,{maxChain:big?384:768,iterations:big?2:3,blockSize:262144}),sz=best.c.oh+z.length;if(sz<best.sz)best={c:best.c,s:best.s,sz,z};}
   let c=best.c,a=[SIG,IH(w,h,c.t)];
   if(c.t===3)a.push(H('PLTE',c.pl));
   if(c.tr&&c.tr.length)a.push(H('tRNS',c.tr));
